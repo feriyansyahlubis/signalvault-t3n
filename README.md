@@ -19,6 +19,19 @@ number.
   accuracy claim, no profit promise, no trade execution, ever.
 - **Risk check** per signal against a sealed profile in the TEE contract
   (`contract/`, Rust → WASM component, `store`/`check`/`forget`).
+  **v0.2.0: `check` can also commit** — with `commit_risk_pct` (+ UTC
+  `day`) the enclave books the trade's risk into the profile's daily
+  budget (`max_daily_risk_pct`) in the same call; a rejected commit books
+  nothing, so the agent cannot approve-then-overspend.
+- **Signal history** — every published signal is archived (`GET
+  /api/history`): entry/SL/TP plus the outcome vs the latest live price
+  (an observation, never a backtest or win rate).
+- **MCP server** — `npm run mcp` serves SignalVault over stdio JSON-RPC
+  (tools `get_signals`, `check_signal`, `commit_signal`) for Claude Code /
+  Claude Desktop / Cursor. Agent card at `/.well-known/agent-card.json`.
+- **One-command verification** — `npm run verify` runs the Rust tests,
+  the WASM build + interface check, `tsc`, the dry run, an MCP smoke
+  test and a server smoke test, and prints a total.
 - **Public dashboard** with the traction proof the grant is judged on:
   total checks, unique DIDs (hashed, never stored raw), checks/day, and
   the T3N usage-report counts in live mode.
@@ -30,8 +43,11 @@ number.
 
 ```bash
 npm install
-npm run contract:test      # 10 Rust unit tests
+npm run verify             # everything: Rust + TS tests, WASM, tsc, dry-run, MCP, server smoke
+npm run contract:test      # 17 Rust unit tests (risk-vault logic)
+npm test                   # 29 TypeScript unit tests (whale/macro/rank/XAU/score)
 npm run dry-run            # live prices → signals → demo-profile verdicts
+npm run mcp                # MCP server on stdio (Claude Code / Desktop / Cursor)
 npm start                  # http://localhost:3000
 ```
 
@@ -73,10 +89,12 @@ docs/                SETUP-T3.md, SIGNAL-METHOD.md, LAUNCH-PLAN.md
 |---|---|
 | `GET /api/health` | `{ ok, mode: "live" \| "local", t3n, time }` |
 | `GET /api/signals?profile=moderate` | Latest signals + demo-profile approval |
+| `GET /api/history?limit=30` | Archived signals + outcome vs latest live price |
 | `GET /api/profiles` | The three public demo profiles |
-| `POST /api/demo-check` `{ profile, pair }` | Record one demo check (local mirror) |
-| `POST /api/check` `{ pii_did, rules }` | **Live only** — TEE `check` via the agent key |
+| `POST /api/demo-check` `{ profile, pair, commit? }` | Record one demo check (local mirror); `commit: true` books the trade's risk into the demo profile's daily budget |
+| `POST /api/check` `{ pii_did, rules, day? }` | **Live only** — TEE `check` via the agent key |
 | `GET /api/analytics` | Traction summary (local + T3N when live) |
+| `GET /.well-known/agent-card.json` | Agent card (capabilities, TEE contract, MCP) |
 
 ## Honesty notes
 
@@ -93,13 +111,29 @@ docs/                SETUP-T3.md, SIGNAL-METHOD.md, LAUNCH-PLAN.md
 
 ## Status
 
-- [x] TEE contract: tests 10/10, WASM component builds (181 KB), interface
+- [x] TEE contract v0.2.0: tests 17/17, WASM component builds (197.534 bytes, sha256 `266b3795651397d0d1f3f6d85192a8ee5f60f5533ffad6f3550cbc6135d0f0cf`), interface
       verified with `wasm-tools` (imports `host:tenant/tenant-context@2.0.0`,
-      `host:interfaces/{logging,kv-store}@2.4.0`; exports `z:signalvault/contracts@0.1.0`)
-- [x] Agent + dashboard: local dry-run verified against live prices
+      `host:interfaces/{logging,kv-store}@2.4.0`; exports `z:signalvault/contracts@0.2.0`).
+      New in v0.2.0: stateful daily-risk commit (`commit_risk_pct` + `day`,
+      second map `z:<tid>:risk-usage`); old v1 profiles still parse.
+- [x] Agent + dashboard: local dry-run verified against live prices;
+      signal history + outcome (`/api/history`); MCP server (3 tools);
+      agent card; `npm run verify` 7/7 green (see `docs/EVIDENCE.md`).
 - [ ] **Blocker: T3 account + org + key** (human, ~15 min — `docs/SETUP-T3.md`)
 - [ ] Live contract registration (`contract_id` — returned once at register)
 - [ ] Public deploy + demo video + DoraHacks BUIDL submit (target: day 7)
+
+## Submission checklist
+
+- [x] Core running + tests green (`npm run verify` 7/7)
+- [x] TEE contract built (v0.2.0, WASM sha256 published in `docs/EVIDENCE.md`)
+- [ ] TEE contract registered live (`contract_id` — needs the human blocker)
+- [ ] `check` verified against the live testnet (`/api/check` 200)
+- [ ] Demo video (~2 min, script in `DEMO.md`)
+- [ ] Public deploy (Vercel) + dashboard live
+- [x] Repo public on GitHub (MIT)
+- [ ] DoraHacks BUIDL submitted (repo link + video)
+- [ ] Traction push: daily X posts with signal cards (tag @terminal3io) + Telegram @terminal3developer until 24 Dec
 
 ## License
 

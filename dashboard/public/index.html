@@ -38,12 +38,20 @@
     <p class="dim" id="failed"></p>
   </section>
 
+  <section aria-label="Past signals">
+    <h2>Past signals</h2>
+    <p class="dim">Every published signal, archived — with the latest live price against its entry. An observation, not a backtest or a win rate.</p>
+    <div id="history" class="history"></div>
+    <p class="dim" id="history-note"></p>
+  </section>
+
   <section aria-label="How it works">
     <h2>How it works</h2>
     <ol class="how">
       <li><strong>You seal a risk profile</strong> (max position size, leverage, daily-loss cap, minimum risk:reward, blacklisted pairs) in the SignalVault TEE contract on Terminal&nbsp;3. It is stored under your DID; only the contract can read it.</li>
       <li><strong>The agent computes signals</strong> from public prices (CoinGecko spot + Bitget futures cross-check + gold-api for XAU) with a documented, simple momentum method.</li>
       <li><strong>Before a signal is shown as approved</strong>, the agent asks the enclave: <em>does this trade pass this user's profile?</em> The answer is yes/no per rule — the agent never learns the profile's numbers.</li>
+      <li><strong>Approving is not the end of it.</strong> When you book a trade, the enclave adds its risk to your daily total inside the TEE (<em>daily budget</em>). Once the budget is spent, further trades are refused — and a refused booking never counts. The decision and the booking happen in the same enclave call, so the agent cannot approve and then overspend.</li>
       <li><strong>Every check is counted</strong> in the public analytics above (DIDs are hashed, never stored). In live mode the counts also come from T3N's own usage report.</li>
     </ol>
     <p class="disclaimer">Signals are a documented heuristic, not predictions. No accuracy or profit is promised, nothing here is financial advice, and SignalVault never executes trades or touches your funds. <a href="https://github.com/feriyansyahlubis/signalvault-t3n">Source code</a> · <a href="/api/health">API health</a></p>

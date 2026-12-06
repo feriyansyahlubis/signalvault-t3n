@@ -33,7 +33,21 @@ export interface PairMarket {
 
 const FETCH_TIMEOUT_MS = 12_000;
 
-async function fetchJson(url: string, retries = 1): Promise<unknown> {
+export interface FetchJsonOptions {
+  retries?: number;
+  /** Some hosts (Yahoo Finance) reject the default Node UA. */
+  userAgent?: string;
+}
+
+/** Small shared GET-JSON helper: timeout + one retry, honest errors. */
+export async function fetchJson(
+  url: string,
+  opts: FetchJsonOptions | number = {},
+): Promise<unknown> {
+  const retries = typeof opts === "number" ? opts : (opts.retries ?? 1);
+  const userAgent =
+    (typeof opts === "object" ? opts.userAgent : undefined) ??
+    "signalvault-t3n/0.1";
   let lastErr: unknown;
   for (let attempt = 0; attempt <= retries; attempt++) {
     try {
@@ -42,7 +56,7 @@ async function fetchJson(url: string, retries = 1): Promise<unknown> {
       try {
         const res = await fetch(url, {
           signal: ctrl.signal,
-          headers: { accept: "application/json", "user-agent": "signalvault-t3n/0.1" },
+          headers: { accept: "application/json", "user-agent": userAgent },
         });
         if (!res.ok) throw new Error(`HTTP ${res.status} from ${new URL(url).host}`);
         return (await res.json()) as unknown;

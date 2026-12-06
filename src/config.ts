@@ -77,6 +77,8 @@ export interface RiskProfile {
   min_risk_reward: number;
   blacklisted_pairs: string[];
   max_open_risk_pct: number;
+  /** Optional daily risk budget (v0.2.0) — see contract/src/logic.rs. */
+  max_daily_risk_pct?: number;
 }
 
 export const DEMO_PROFILES: Record<string, RiskProfile> = {
@@ -88,6 +90,7 @@ export const DEMO_PROFILES: Record<string, RiskProfile> = {
     min_risk_reward: 2.0,
     blacklisted_pairs: ["ZECUSDT"],
     max_open_risk_pct: 3.0,
+    max_daily_risk_pct: 2.0,
   },
   moderate: {
     version: 1,
@@ -97,6 +100,7 @@ export const DEMO_PROFILES: Record<string, RiskProfile> = {
     min_risk_reward: 1.5,
     blacklisted_pairs: [],
     max_open_risk_pct: 6.0,
+    max_daily_risk_pct: 4.0,
   },
   aggressive: {
     version: 1,
@@ -106,6 +110,7 @@ export const DEMO_PROFILES: Record<string, RiskProfile> = {
     min_risk_reward: 1.2,
     blacklisted_pairs: [],
     max_open_risk_pct: 15.0,
+    max_daily_risk_pct: 10.0,
   },
 };
 
@@ -113,4 +118,6 @@ export const DEMO_PROFILE_NAMES = Object.keys(DEMO_PROFILES);
 
 /** Contract tail inside the tenant namespace (see docs/SETUP-T3.md). */
 export const CONTRACT_TAIL = "risk-vault";
-export const CONTRACT_VERSION_DEFAULT = "0.1.0";
+/** Second map tail: per-DID per-day booked risk (v0.2.0 commit feature). */
+export const USAGE_TAIL = "risk-usage";
+export const CONTRACT_VERSION_DEFAULT = "0.2.0";

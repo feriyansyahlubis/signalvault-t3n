@@ -7,7 +7,11 @@
 //! | `store`  | The user, for themselves | Validates a risk profile and saves it
 //! |          |                            | to `z:<tid>:risk-vault` under the user's DID |
 //! | `check`  | The user, or an agent they granted | Answers the rules asked with
-//! |          |                            | `true` / `false` — never a value |
+//! |          |                            | `true` / `false` — never a value. With
+//! |          |                            | `commit_risk_pct` (+ `day`) it also books
+//! |          |                            | the risk into the day's in-enclave total
+//! |          |                            | (`z:<tid>:risk-usage`) when everything
+//! |          |                            | passes; a rejected commit books nothing |
 //! | `forget` | The user, for themselves | Deletes the user's profile |
 //!
 //! The host bindings live under `crate::guest::host::*` and the exported
@@ -34,6 +38,16 @@ mod guest {
     // kv-store calls take the FULL map name: z:<hex tenant DID>:risk-vault.
     fn vault_map() -> String {
         format!("z:{}:risk-vault", hex::encode(tenant_context::tenant_did()))
+    }
+
+    // Second map: per-DID per-day booked risk, same ACL as the vault
+    // (contract only). Created at registration alongside the vault map.
+    fn usage_map() -> String {
+        format!("z:{}:risk-usage", hex::encode(tenant_context::tenant_did()))
+    }
+
+    fn usage_key(did_hex: &str, day: &str) -> String {
+        format!("{did_hex}:{day}")
     }
 
     fn input(req: &GenericInput) -> Result<Vec<u8>, String> {
@@ -72,22 +86,70 @@ mod guest {
             let key = logic::subject_key(tenant_context::calling_user_did().as_deref())
                 .map_err(|e| e.to_string())?;
 
-            let rules = logic::parse_rules(&input(&req)?).map_err(|e| e.to_string())?;
+            let request = logic::parse_rules(&input(&req)?).map_err(|e| e.to_string())?;
+            let rules = &request.rules;
 
             let bytes = kv_store::get(&vault_map(), &key)?
                 .ok_or_else(|| logic::VaultError::NoRecord.to_string())?;
             let profile: logic::RiskProfile = serde_json::from_slice(&bytes)
                 .map_err(|_| logic::VaultError::CorruptRecord.to_string())?;
 
-            let answers = logic::evaluate(&profile, &rules).map_err(|e| e.to_string())?;
+            // A commit-only check asks no yes/no rule: evaluate fails
+            // closed (NoRules) — treat that as "no static answers yet"
+            // and let the commit below supply the `daily_risk` answer.
+            let mut answers = match logic::evaluate(&profile, rules) {
+                Ok(a) => a,
+                Err(logic::VaultError::NoRules) if rules.commit_risk_pct.is_some() => {
+                    std::collections::BTreeMap::new()
+                }
+                Err(e) => return Err(e.to_string()),
+            };
+
+            // Stateful commit: decision and booking in ONE enclave call.
+            // The day comes from the caller (validated YYYY-MM-DD); the
+            // cumulative lives in-enclave, so the agent cannot understate
+            // what was already booked today.
+            let mut committed = false;
+            if let Some(commit) = rules.commit_risk_pct {
+                let day = request.day.as_deref().unwrap_or_default();
+                let usage_key = usage_key(&key, day);
+                let cumulative = match kv_store::get(&usage_map(), &usage_key)? {
+                    Some(row) => {
+                        let usage = logic::parse_usage(&row).map_err(|e| e.to_string())?;
+                        // Defensive: a row for another day under this key
+                        // can only come from a corrupt write — count it as 0.
+                        if usage.day == day {
+                            usage.cumulative_risk_pct
+                        } else {
+                            0.0
+                        }
+                    }
+                    None => 0.0,
+                };
+                let (within_cap, new_total) =
+                    logic::apply_commit(&profile, cumulative, commit).map_err(|e| e.to_string())?;
+                answers.insert("daily_risk".to_string(), within_cap);
+                let all_passed = answers.values().all(|ok| *ok);
+                // Book ONLY when everything passes: a rejected commit
+                // (any rule, or the budget) never books risk.
+                if all_passed && within_cap && profile.max_daily_risk_pct.is_some() {
+                    let usage = logic::DailyUsage { day: day.to_string(), cumulative_risk_pct: new_total };
+                    let usage_bytes =
+                        serde_json::to_vec(&usage).map_err(|e| e.to_string())?;
+                    kv_store::put(&usage_map(), &usage_key, &usage_bytes)?;
+                    committed = true;
+                }
+            }
+
             let all_passed = answers.values().all(|ok| *ok);
 
             reply(json!({
                 "answers": answers,
                 "all_passed": all_passed,
+                "committed": committed,
                 // Lifted off the response by the node and stored as labels on
                 // this call's activity-log entry.
-                "custom": { "vault_op": "check", "rules_asked": answers.len().to_string(), "all_passed": all_passed.to_string() },
+                "custom": { "vault_op": "check", "rules_asked": answers.len().to_string(), "all_passed": all_passed.to_string(), "committed": committed.to_string() },
             }))
         }
 

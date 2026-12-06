@@ -42,7 +42,7 @@ import {
   toBaseUnits,
   type BoundGrant,
 } from "@terminal3/t3n-sdk";
-import { CONTRACT_TAIL, type AppConfig } from "./config.js";
+import { CONTRACT_TAIL, USAGE_TAIL, type AppConfig } from "./config.js";
 import type { CheckAnswers, CheckRules } from "./risk.js";
 import type { RiskProfile } from "./config.js";
 
@@ -107,13 +107,15 @@ export async function registerContract(
   }
 
   const acl = { writers: { only: [contractId] }, readers: { only: [contractId] } };
-  try {
-    await tenant.maps.create({ tail: CONTRACT_TAIL, visibility: "private", ...acl });
-    console.log(`created map ${contractName} for contract id ${contractId}`);
-  } catch (err) {
-    if (!/already.?exists/i.test(String((err as Error).message))) throw err;
-    await tenant.maps.update(CONTRACT_TAIL, acl);
-    console.log(`map ${contractName} already existed — now granted to contract id ${contractId}`);
+  for (const tail of [CONTRACT_TAIL, USAGE_TAIL]) {
+    try {
+      await tenant.maps.create({ tail, visibility: "private", ...acl });
+      console.log(`created map z:<tid>:${tail} for contract id ${contractId}`);
+    } catch (err) {
+      if (!/already.?exists/i.test(String((err as Error).message))) throw err;
+      await tenant.maps.update(tail, acl);
+      console.log(`map ${tail} already existed — now granted to contract id ${contractId}`);
+    }
   }
   return { contractId, contractName };
 }
@@ -152,12 +154,15 @@ export async function grantAgentCheck(
 }
 
 /** The agent asks the enclave: does this candidate trade pass the user's
- *  sealed profile? The agent pays for the call out of its own credits. */
+ *  sealed profile? The agent pays for the call out of its own credits.
+ *  Pass `day` (YYYY-MM-DD, UTC) when the rules commit risk, so the
+ *  booking lands in the right daily bucket. */
 export async function agentCheck(
   session: LiveSession,
   agentApiKey: string,
   piiDid: string,
   rules: CheckRules,
+  day?: string,
 ): Promise<CheckAnswers> {
   const contractVersion = await getContractVersion(session.nodeUrl, session.contractName);
   const result = (await invoke({
@@ -168,11 +173,15 @@ export async function agentCheck(
       contract_version: contractVersion,
       function_name: "check",
       pii_did: piiDid,
-      input: { rules },
+      input: day ? { rules, day } : { rules },
     },
-  })) as { answers?: Record<string, boolean>; all_passed?: boolean };
+  })) as { answers?: Record<string, boolean>; all_passed?: boolean; committed?: boolean };
   const answers = result.answers ?? {};
-  return { answers, allPassed: result.all_passed ?? Object.values(answers).every(Boolean) };
+  return {
+    answers,
+    allPassed: result.all_passed ?? Object.values(answers).every(Boolean),
+    committed: result.committed ?? false,
+  };
 }
 
 /** Create an organisation (once) and an agent in it, then fund the agent

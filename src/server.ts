@@ -15,8 +15,10 @@
  *   GET  /api/health       { ok, mode, t3n, time }
  *   GET  /api/signals?profile=moderate
  *                          latest signals + demo-profile approval (mirror)
- *   POST /api/demo-check   { profile, pair } — record one demo check
- *   POST /api/check        { pii_did, rules } — LIVE only, TEE check
+ *   GET  /api/history?limit=30
+ *                          archived signals + outcome vs latest live price
+ *   POST /api/demo-check   { profile, pair, commit? } — record one demo check
+ *   POST /api/check        { pii_did, rules, day? } — LIVE only, TEE check
  *   GET  /api/analytics    traction summary (local + T3N when live)
  *   GET  /api/profiles     the three public demo profiles
  */
@@ -31,12 +33,20 @@ import {
   loadConfig,
 } from "./config.js";
 import { runSignals, type SignalRun } from "./signals.js";
-import { evaluateLocally, rulesForSignal, type CheckedSignal } from "./risk.js";
+import {
+  DailyRiskLedger,
+  evaluateLocally,
+  rulesForSignal,
+  todayUtc,
+  type CheckedSignal,
+} from "./risk.js";
 import {
   hashDid,
   loadAnalytics,
+  outcomeFor,
   recordCheck,
   recordSignalRun,
+  recordSignals,
   summarise,
   type AnalyticsSummary,
 } from "./analytics.js";
@@ -49,13 +59,19 @@ const REFRESH_MS = 15 * 60 * 1000;
 const cfg = loadConfig();
 let live: LiveSession | null = null;
 let lastRun: SignalRun | null = null;
+let lastPrices = new Map<string, number>();
 let t3nUsage: AnalyticsSummary["t3n"] = null;
 let t3nUsageAt = 0;
+/** Demo-mode daily booking ledger, shared by everyone trying a demo
+ *  profile (the profiles themselves are public and shared too). */
+const demoLedger = new DailyRiskLedger();
 
 async function refreshSignals(): Promise<void> {
   try {
     lastRun = await runSignals();
+    lastPrices = new Map(lastRun.prices.map((p) => [p.pair, p.price]));
     await recordSignalRun(lastRun.signals.length);
+    await recordSignals(lastRun.signals);
     console.log(
       `[signals] ${lastRun.signals.length} signal(s)` +
         (lastRun.sample ? " (SAMPLE DATA — no live feed)" : "") +
@@ -98,7 +114,12 @@ async function readBody(req: IncomingMessage): Promise<unknown> {
 
 function checkedSignals(profileName: string): CheckedSignal[] {
   const profile = DEMO_PROFILES[profileName] ?? DEMO_PROFILES.moderate;
-  return (lastRun?.signals ?? []).map((s) => ({
+  const now = Date.now();
+  // XAU signals expire 1h after generation (room rule) — drop stale ones.
+  const live = (lastRun?.signals ?? []).filter(
+    (s) => !s.expiresAt || new Date(s.expiresAt).getTime() > now,
+  );
+  return live.map((s) => ({
     ...s,
     check: evaluateLocally(profile, rulesForSignal(s)),
     checkMode: "local-demo" as const,
@@ -144,7 +165,29 @@ const server = createServer(async (req, res) => {
         sample: lastRun?.sample ?? false,
         generatedAt: lastRun?.generatedAt ?? null,
         failed: lastRun?.failed ?? [],
+        suppressed: lastRun?.suppressed ?? [],
+        whale: lastRun?.whale ?? null,
+        macro: lastRun?.macro ?? null,
         signals: checkedSignals(profile),
+      });
+      return;
+    }
+
+    if (req.method === "GET" && pathname === "/api/history") {
+      const limit = Math.min(
+        100,
+        Math.max(1, Number(url.searchParams.get("limit") || 30) || 30),
+      );
+      const data = await loadAnalytics();
+      const rows = data.history.slice(-limit).reverse().map((h) => ({
+        ...h,
+        currentPrice: lastPrices.get(h.pair) ?? null,
+        outcome: outcomeFor(h, lastPrices.get(h.pair) ?? null),
+      }));
+      sendJson(res, 200, {
+        history: rows,
+        outcomeNote:
+          "Outcome is the latest live price vs this signal's entry — an observation, not a backtest or win rate.",
       });
       return;
     }
@@ -157,7 +200,7 @@ const server = createServer(async (req, res) => {
     }
 
     if (req.method === "POST" && pathname === "/api/demo-check") {
-      const body = (await readBody(req)) as { profile?: string; pair?: string };
+      const body = (await readBody(req)) as { profile?: string; pair?: string; commit?: boolean };
       const profileName = body.profile || "moderate";
       const profile = DEMO_PROFILES[profileName] ?? DEMO_PROFILES.moderate;
       const signal = (lastRun?.signals ?? []).find((s) => s.pair === body.pair);
@@ -165,7 +208,14 @@ const server = createServer(async (req, res) => {
         sendJson(res, 404, { error: `no current signal for pair ${body.pair ?? "?"}` });
         return;
       }
-      const check = evaluateLocally(profile, rulesForSignal(signal));
+      // commit=true turns the check into a booking against the demo
+      // profile's daily budget (shared by everyone trying the demo).
+      const check = evaluateLocally(
+        profile,
+        rulesForSignal(signal, 0, null, body.commit ? signal.suggestedRiskPct : undefined),
+        demoLedger,
+        profileName,
+      );
       await recordCheck({
         didHash: `demo:${profileName}`,
         pair: signal.pair,
@@ -173,7 +223,14 @@ const server = createServer(async (req, res) => {
         mode: "local-demo",
         demo: true,
       });
-      sendJson(res, 200, { ...check, checkMode: "local-demo", pair: signal.pair, profile: profileName });
+      sendJson(res, 200, {
+        ...check,
+        checkMode: "local-demo",
+        pair: signal.pair,
+        profile: profileName,
+        budgetNote:
+          "Demo profiles share one daily budget — booking a trade spends it for everyone trying the demo.",
+      });
       return;
     }
 
@@ -186,7 +243,7 @@ const server = createServer(async (req, res) => {
         });
         return;
       }
-      const body = (await readBody(req)) as { pii_did?: string; rules?: Record<string, unknown> };
+      const body = (await readBody(req)) as { pii_did?: string; rules?: Record<string, unknown>; day?: string };
       if (typeof body.pii_did !== "string" || !body.pii_did.startsWith("did:t3n:")) {
         sendJson(res, 400, { error: "body.pii_did must be a did:t3n:... DID" });
         return;
@@ -196,7 +253,8 @@ const server = createServer(async (req, res) => {
         return;
       }
       const rules = body.rules as unknown as Parameters<typeof agentCheck>[3];
-      const result = await agentCheck(live, cfg.agentApiKey, body.pii_did, rules);
+      const day = typeof body.day === "string" ? body.day : todayUtc();
+      const result = await agentCheck(live, cfg.agentApiKey, body.pii_did, rules, day);
       const pair = typeof (body.rules as { pair?: unknown }).pair === "string"
         ? String((body.rules as { pair: string }).pair)
         : "unknown";

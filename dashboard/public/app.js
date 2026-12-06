@@ -35,10 +35,16 @@ function cardHtml(s) {
     <span class="verdict ${s.check.allPassed ? "ok" : "no"}">${s.check.allPassed ? "APPROVED" : "BLOCKED"}</span>
     ${failing.length ? `<p class="failed-rules">Failed: ${failing.join(", ")}</p>` : `<p class="dim">Passes every rule of the ${profile} profile.</p>`}
     <p class="dim">Price: ${s.priceSource}${s.bitgetPrice ? ` · Bitget futures ${fmt(s.bitgetPrice, decimals)}` : ""}</p>
+    ${(s.reasons || []).length ? `<p class="dim">${s.reasons.map((r) => r.replace(/</g, "&lt;")).join(" · ")}</p>` : ""}
+    ${s.zoneScore != null ? `<p class="dim">SMC zone ${s.zoneScore}/10${s.macroBias ? ` · macro ${s.macroBias}` : ""}${s.expiresAt ? ` · expires ${new Date(s.expiresAt).toLocaleTimeString()}` : ""}</p>` : ""}
+    ${s.whaleBias ? `<p class="dim">Whale flow: ${s.whaleBias}${s.rankPosition ? ` · Solana trending #${s.rankPosition}` : ""}</p>` : ""}
+    <p class="dim budget">Daily budget left (${profile}): ${s.check.dailyRiskRemaining != null ? `${s.check.dailyRiskRemaining.toFixed(1)}%` : "no cap"}</p>
     <div class="actions">
       <button type="button" data-check="${s.pair}">Run check</button>
+      ${s.check.allPassed ? `<button type="button" data-book="${s.pair}">Book it (1% risk)</button>` : ""}
       <a target="_blank" rel="noopener" href="https://twitter.com/intent/tweet?text=${encodeURIComponent(shareText(s))}">Share to X</a>
     </div>
+    <p class="dim book-note" data-book-note="${s.pair}"></p>
   </article>`;
 }
 
@@ -73,6 +79,59 @@ async function loadSignals() {
       }
     }),
   );
+  el.querySelectorAll("[data-book]").forEach((b) =>
+    b.addEventListener("click", async () => {
+      b.disabled = true;
+      b.textContent = "Booking…";
+      const note = document.querySelector(`[data-book-note="${b.dataset.book}"]`);
+      try {
+        const res = await fetch("/api/demo-check", {
+          method: "POST",
+          headers: { "content-type": "application/json" },
+          body: JSON.stringify({ profile, pair: b.dataset.book, commit: true }),
+        });
+        const data = await res.json();
+        if (note) {
+          note.textContent = data.committed
+            ? `Booked 1% risk. Daily budget left (${profile}): ${data.dailyRiskRemaining != null ? `${data.dailyRiskRemaining.toFixed(1)}%` : "no cap"}. Demo profiles share one budget — your booking spends it for everyone trying the demo.`
+            : "Not booked — a rule failed or the daily budget is spent. Nothing was recorded.";
+        }
+        await Promise.all([loadSignals(), loadAnalytics()]);
+      } finally {
+        b.disabled = false;
+        b.textContent = "Book it (1% risk)";
+      }
+    }),
+  );
+}
+
+function outcomeClass(outcome) {
+  if (outcome === "TP1 hit") return "ok";
+  if (outcome === "SL hit") return "no";
+  return "";
+}
+
+async function loadHistory() {
+  const res = await fetch("/api/history?limit=12");
+  const data = await res.json();
+  const el = $("#history");
+  $("#history-note").textContent = data.outcomeNote || "";
+  el.innerHTML = (data.history || []).length
+    ? `<table class="history-table"><thead><tr><th>Signal</th><th>Score</th><th>Entry</th><th>Now</th><th>Outcome</th><th>When</th></tr></thead><tbody>` +
+      data.history
+        .map(
+          (h) => `<tr>
+            <td>${h.direction} ${h.pair}${h.sample ? ' <span class="badge dim">SAMPLE</span>' : ""}</td>
+            <td>${h.score}/10</td>
+            <td>${fmt(h.entry, h.pair === "XRPUSDT" ? 4 : 0)}</td>
+            <td>${h.currentPrice != null ? fmt(h.currentPrice, h.pair === "XRPUSDT" ? 4 : 0) : "—"}</td>
+            <td><span class="verdict ${outcomeClass(h.outcome)}">${h.outcome}</span></td>
+            <td>${new Date(h.generatedAt).toLocaleString()}</td>
+          </tr>`,
+        )
+        .join("") +
+      "</tbody></table>"
+    : "<p class='dim'>No past signals yet — the archive fills up as signals are published (every 15 minutes).</p>";
 }
 
 async function loadAnalytics() {
@@ -131,9 +190,9 @@ async function init() {
   const res = await fetch("/api/profiles");
   profiles = (await res.json()).profiles;
   renderProfileButtons();
-  await Promise.all([loadHealth(), loadSignals(), loadAnalytics()]);
-  $("#refresh").addEventListener("click", () => Promise.all([loadSignals(), loadAnalytics()]));
-  setInterval(() => Promise.all([loadSignals(), loadAnalytics()]), 60_000);
+  await Promise.all([loadHealth(), loadSignals(), loadAnalytics(), loadHistory()]);
+  $("#refresh").addEventListener("click", () => Promise.all([loadSignals(), loadAnalytics(), loadHistory()]));
+  setInterval(() => Promise.all([loadSignals(), loadAnalytics(), loadHistory()]), 60_000);
 }
 
 init().catch((e) => {

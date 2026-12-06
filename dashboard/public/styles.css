@@ -33,6 +33,11 @@ h2 { font-size: 1.25rem; margin: 28px 0 10px; }
 .failed-rules { color: var(--red); font-size: 0.85rem; margin: 6px 0; }
 .card .actions { display: flex; gap: 8px; margin-top: 10px; flex-wrap: wrap; }
 .card .actions a { color: var(--accent); font-size: 0.9rem; }
+.budget { margin: 6px 0 0; }
+.book-note { margin: 6px 0 0; }
+.history-table { width: 100%; border-collapse: collapse; font-size: 0.9rem; }
+.history-table th, .history-table td { text-align: left; padding: 6px 8px; border-bottom: 1px solid var(--muted); }
+.history-table th { color: var(--muted); font-weight: 600; }
 .how li { margin-bottom: 8px; }
 .disclaimer { font-size: 0.9rem; color: var(--muted); }
 footer { padding: 24px 0 40px; margin-top: 20px; border-top: 1px solid var(--muted); }

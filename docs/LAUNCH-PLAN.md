@@ -8,7 +8,7 @@ fact: **launch fast, then distribute every day.**
 
 | Day | Date | What |
 |---|---|---|
-| 1 | 7 Des | Build (this repo) + verify: contract tests 10/10, WASM builds, dry-run works, dashboard serves. |
+| 1 | 7 Des | Build (this repo) + verify: contract tests 17/17, TS tests 29/29, WASM builds, dry-run works, dashboard serves, MCP serves. `npm run verify` 7/7. |
 | 2 | 8 Des | **Human blockers**: claim T3 key + credits (work email), create org + agent, fund agent, register contract, go LIVE. |
 | 3–5 | 9–11 Des | Harden live: real `store` + grant + `check` end-to-end; fix whatever breaks; deploy publicly (Vercel — free). |
 | 6 | 12 Des | Record demo video (~2 min, see DEMO.md), submit BUIDL to DoraHacks early (repo + video) so traction is recorded. |

@@ -4,6 +4,13 @@
 //! never sees any of its numbers: `check` takes a candidate trade's
 //! parameters and answers each rule with `true` / `false` only.
 //!
+//! `check` can also COMMIT risk: with `commit_risk_pct` in the rules (and
+//! a `day` in the envelope) the enclave books the amount into the day's
+//! cumulative total for that DID — decision and booking in the same call,
+//! so a rejected commit never books anything and the agent cannot
+//! approve-then-overspend. The budget itself (`max_daily_risk_pct`) is
+//! part of the sealed profile.
+//!
 //! Rules are evaluated against the profile that belongs to the DID the
 //! call acts for (`calling_user_did`), never a DID taken from the input.
 //!
@@ -35,6 +42,14 @@ pub struct RiskProfile {
     pub blacklisted_pairs: Vec<String>,
     /// Max total percent of the account at risk across all open trades.
     pub max_open_risk_pct: f64,
+    /// Optional daily risk budget: max total percent of the account that
+    /// may be *committed* (booked) through `check` calls in one UTC day.
+    /// Absent (`None`) means no daily budget is enforced — a commit is
+    /// then a no-op that always answers `true`. When present it must be
+    /// at least `max_position_pct`, otherwise no single trade could ever
+    /// be booked. Old v1 profiles (without this field) still parse.
+    #[serde(default)]
+    pub max_daily_risk_pct: Option<f64>,
 }
 
 /// The rules a `check` call asks about. Only the rules present are
@@ -61,6 +76,14 @@ pub struct CheckRules {
     /// Total percent of account that would be at risk if this trade opens.
     #[serde(default)]
     pub open_risk_pct: Option<f64>,
+    /// Risk to BOOK in the enclave for this trade, percent of account.
+    /// When present, `check` becomes a commit: if every rule passes AND
+    /// the daily budget allows it, the amount is added to today's
+    /// cumulative booked risk (stored in-enclave, per DID per day) and
+    /// the new rule `daily_risk` answers `true`. A rejected commit books
+    /// nothing. Requires `day` in the check envelope.
+    #[serde(default)]
+    pub commit_risk_pct: Option<f64>,
 }
 
 /// Errors. They name the field, never the value.
@@ -163,6 +186,16 @@ fn validate_profile(profile: &mut RiskProfile) -> Result<(), VaultError> {
     if profile.max_open_risk_pct < profile.max_position_pct {
         return Err(VaultError::InvalidField("max_open_risk_pct"));
     }
+    if let Some(cap) = profile.max_daily_risk_pct {
+        check_range(cap, "max_daily_risk_pct", 0.0, 100.0)?;
+        if cap <= 0.0 {
+            return Err(VaultError::InvalidField("max_daily_risk_pct"));
+        }
+        // A budget below one trade's size could never admit a commit.
+        if cap < profile.max_position_pct {
+            return Err(VaultError::InvalidField("max_daily_risk_pct"));
+        }
+    }
     // Normalise the blacklist to upper-case, de-duplicated, and validate
     // the shape (letters/digits, 3–20 chars, e.g. BTCUSDT, XAUUSD).
     let mut pairs: Vec<String> = Vec::with_capacity(profile.blacklisted_pairs.len());
@@ -182,16 +215,97 @@ fn validate_profile(profile: &mut RiskProfile) -> Result<(), VaultError> {
     Ok(())
 }
 
-/// Parse a `check` body: `{ "rules": { ... } }`.
-pub fn parse_rules(bytes: &[u8]) -> Result<CheckRules, VaultError> {
+/// A `check` request: the rules to answer, plus the UTC day the call
+/// belongs to. The day is only required when the call commits risk
+/// (books it into the daily budget); pure yes/no checks need no day.
+#[derive(Debug, Clone, Default, PartialEq)]
+pub struct CheckRequest {
+    pub rules: CheckRules,
+    /// UTC day as `YYYY-MM-DD`, e.g. `"2026-12-07"`.
+    pub day: Option<String>,
+}
+
+/// A day's booked risk for one DID, as stored in the `risk-usage` map.
+/// `day` is the same `YYYY-MM-DD` string used as the row's key suffix.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct DailyUsage {
+    pub day: String,
+    pub cumulative_risk_pct: f64,
+}
+
+/// Validate a `YYYY-MM-DD` day string (shape + plausible month/day only;
+/// the enclave has no calendar — the caller supplies the day and the
+/// server uses UTC).
+pub fn valid_day(day: &str) -> bool {
+    let b = day.as_bytes();
+    if b.len() != 10 || b[4] != b'-' || b[7] != b'-' {
+        return false;
+    }
+    if !b.iter().enumerate().all(|(i, c)| {
+        i == 4 || i == 7 || c.is_ascii_digit()
+    }) {
+        return false;
+    }
+    let month: u32 = day[5..7].parse().unwrap_or(0);
+    let dom: u32 = day[8..10].parse().unwrap_or(0);
+    (1..=12).contains(&month) && (1..=31).contains(&dom)
+}
+
+/// Parse a `check` body: `{ "rules": { ... }, "day": "YYYY-MM-DD"? }`.
+pub fn parse_rules(bytes: &[u8]) -> Result<CheckRequest, VaultError> {
     #[derive(Deserialize)]
     #[serde(deny_unknown_fields)]
     struct CheckInput {
         rules: CheckRules,
+        #[serde(default)]
+        day: Option<String>,
     }
     let input: CheckInput =
         serde_json::from_slice(bytes).map_err(|_| VaultError::InvalidInput("rules"))?;
-    Ok(input.rules)
+    if let Some(day) = &input.day {
+        if !valid_day(day) {
+            return Err(VaultError::InvalidField("day"));
+        }
+    }
+    // A commit books risk into a per-day bucket — without a day the call
+    // cannot be bucketed, so it fails closed instead of booking nowhere.
+    if input.rules.commit_risk_pct.is_some() && input.day.is_none() {
+        return Err(VaultError::InvalidInput("day"));
+    }
+    Ok(CheckRequest { rules: input.rules, day: input.day })
+}
+
+/// Parse a stored daily-usage row.
+pub fn parse_usage(bytes: &[u8]) -> Result<DailyUsage, VaultError> {
+    serde_json::from_slice(bytes).map_err(|_| VaultError::CorruptRecord)
+}
+
+/// Decide a commit against the daily budget — pure, unit-testable.
+///
+/// Returns `(within_cap, new_cumulative)`:
+/// - No budget in the profile → `(true, cumulative)` — nothing to book.
+/// - `commit` invalid (not finite, <= 0) → `InvalidField("commit_risk_pct")`.
+/// - Over budget → `(false, cumulative)` — the cumulative is UNCHANGED,
+///   so a rejected commit never books risk.
+/// - Within budget → `(true, cumulative + commit)`.
+pub fn apply_commit(
+    profile: &RiskProfile,
+    cumulative_risk_pct: f64,
+    commit_risk_pct: f64,
+) -> Result<(bool, f64), VaultError> {
+    if !commit_risk_pct.is_finite() || commit_risk_pct <= 0.0 {
+        return Err(VaultError::InvalidField("commit_risk_pct"));
+    }
+    let cap = match profile.max_daily_risk_pct {
+        Some(cap) => cap,
+        None => return Ok((true, cumulative_risk_pct)),
+    };
+    let new_total = cumulative_risk_pct + commit_risk_pct;
+    if new_total <= cap {
+        Ok((true, new_total))
+    } else {
+        Ok((false, cumulative_risk_pct))
+    }
 }
 
 /// Answer every rule present. Only the rules asked are answered.

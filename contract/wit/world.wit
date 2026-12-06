@@ -1,4 +1,4 @@
-package z:signalvault@0.1.0;
+package z:signalvault@0.2.0;
 
 // tenant-base only: no HTTP, so a sealed risk profile can never leave the
 // enclave through this contract.

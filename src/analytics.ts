@@ -32,7 +32,25 @@ export interface CheckRow {
 export interface AnalyticsData {
   checks: CheckRow[];
   signalsGenerated: { day: string; count: number }[];
+  /** Archived signals (one row per published signal per run). */
+  history: SignalHistoryRow[];
   updatedAt: string;
+}
+
+/** One archived signal — enough to show the card again later and to
+ *  compare the live price against its entry. Never a win rate: the
+ *  outcome is a price observation, not a backtest. */
+export interface SignalHistoryRow {
+  id: string;
+  pair: string;
+  direction: "LONG" | "SHORT";
+  score: number;
+  entry: number;
+  sl: number;
+  tp1: number;
+  tp2: number;
+  generatedAt: string;
+  sample: boolean;
 }
 
 export interface AnalyticsSummary {
@@ -53,13 +71,14 @@ export interface AnalyticsSummary {
 const DATA_DIR = path.join(process.cwd(), "data");
 const DATA_FILE = path.join(DATA_DIR, "analytics.json");
 const MAX_ROWS = 10_000;
+const MAX_HISTORY_ROWS = 500;
 
 export function hashDid(did: string): string {
   return createHash("sha256").update(did).digest("hex").slice(0, 16);
 }
 
 function empty(): AnalyticsData {
-  return { checks: [], signalsGenerated: [], updatedAt: new Date().toISOString() };
+  return { checks: [], signalsGenerated: [], history: [], updatedAt: new Date().toISOString() };
 }
 
 export async function loadAnalytics(): Promise<AnalyticsData> {
@@ -67,6 +86,7 @@ export async function loadAnalytics(): Promise<AnalyticsData> {
     const raw = await readFile(DATA_FILE, "utf8");
     const data = JSON.parse(raw) as AnalyticsData;
     if (!Array.isArray(data.checks)) return empty();
+    if (!Array.isArray(data.history)) data.history = [];
     return data;
   } catch {
     return empty();
@@ -98,6 +118,43 @@ export async function recordSignalRun(count: number): Promise<void> {
   if (row) row.count += count;
   else data.signalsGenerated.push({ day, count });
   await save(data);
+}
+
+/** Archive one run's signals (deduped by id, capped, pruned past 30 days). */
+export async function recordSignals(signals: SignalHistoryRow[]): Promise<void> {
+  const data = await loadAnalytics();
+  const seen = new Set(data.history.map((h) => h.id));
+  for (const s of signals) {
+    if (seen.has(s.id)) continue;
+    seen.add(s.id);
+    data.history.push(s);
+  }
+  const cutoff = Date.now() - 30 * 24 * 60 * 60 * 1000;
+  data.history = data.history
+    .filter((h) => Date.parse(h.generatedAt) >= cutoff)
+    .slice(-MAX_HISTORY_ROWS);
+  await save(data);
+}
+
+/** Outcome of an archived signal vs the latest live price — a plain
+ *  observation ("price is now above the entry"), never a win rate. */
+export function outcomeFor(
+  row: SignalHistoryRow,
+  currentPrice: number | null,
+): string {
+  if (currentPrice === null || !Number.isFinite(currentPrice)) return "unknown";
+  if (row.direction === "LONG") {
+    if (currentPrice >= row.tp1) return "TP1 hit";
+    if (currentPrice <= row.sl) return "SL hit";
+    if (currentPrice > row.entry) return "above entry";
+    if (currentPrice < row.entry) return "below entry";
+    return "at entry";
+  }
+  if (currentPrice <= row.tp1) return "TP1 hit";
+  if (currentPrice >= row.sl) return "SL hit";
+  if (currentPrice < row.entry) return "below entry";
+  if (currentPrice > row.entry) return "above entry";
+  return "at entry";
 }
 
 function dayKey(d: Date): string {

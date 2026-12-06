@@ -56,8 +56,11 @@ large enough to matter.
 
 **Proposed trade parameters (sent to the check)**
 
-- Position size: **1% of account** (`suggestedRiskPct`)
-- Leverage: **3x** (`suggestedLeverage`)
+- Position size: **1% of account** (`suggestedRiskPct`) — **except ZECUSDT
+  at 0.5%**: ZEC is a small alt where one whale moves the price (whale
+  skill), so the engine proposes half size.
+- Leverage: **3x** (`suggestedLeverage`) for crypto, **2x for XAUUSD**
+  (gold's lower volatility + the signal room's small-lot discipline).
 
 These are the numbers the enclave judges against the user's sealed
 profile: `position_pct ≤ max_position_pct`, `leverage ≤ max_leverage`,
@@ -65,6 +68,92 @@ profile: `position_pct ≤ max_position_pct`, `leverage ≤ max_leverage`,
 `daily_loss_pct ≤ max_daily_loss_pct`, `open_risk_pct ≤ max_open_risk_pct`.
 Boundary values pass. The full rule set lives in `contract/src/logic.rs`
 and its mirror in `src/risk.ts` — the two must stay in lock-step.
+
+## Skill layers — confirmations, never triggers (added 7 Des 2026)
+
+Every layer below adjusts the score by at most **±1** or vetoes a signal
+outright; none of them can create a signal from nothing, and every one
+fails safe to "no adjustment" when its source is unreachable. Each signal
+carries a `reasons[]` audit trail naming what applied. Pure functions
+are unit-tested (`npm test`, `test/*.test.ts`).
+
+### Whale flows — `src/whale.ts` (skill: arkham-whale-flows)
+
+- Source: DeFiLlama `api.llama.fi/cexs` (free, no key). Binance
+  `inflows_24h` / `currentTvl` = net 24h flow as a share of TVL.
+- Reading (the endpoint has NO outflow field): net inflow to exchanges
+  = whales preparing to sell (SELL pressure); net outflow = withdrawals
+  to cold wallets = accumulation (BUY bias).
+- Bands: ratio ≤ −5% → BUY strong; −5%..−1% → BUY; −1%..+1% → NEUTRAL;
+  +1%..+5% → SELL; ≥ +5% → SELL strong.
+- Score: agreeing flow +1, opposing flow −1.
+- Deliberately NOT used: the Arkham trial API (requires a card; the user
+  said SKIP — $1,500/mo auto-subscription risk) and X alert sweeping
+  (X blocks automated reads from this environment; stays a manual ops
+  step for the signal rooms).
+
+### Market rank — `src/rank.ts` (skill: crypto-market-rank)
+
+- Sources: Binance Web3 public feeds, no key — `token-rank` Trending
+  (Solana, 24h) + `smart-money-inflow` (Solana, 24h).
+- Only **SOL and ZEC** map cleanly (their token lives on Solana).
+  BTC/ETH/XRP have no clean chain mapping here — their rank is honestly
+  `null`, never borrowed from a wrapped token.
+- Score: top-10 trending AND 24h buy volume > sell volume confirms the
+  direction (+1); 24h sells beating buys by >10% against the direction
+  = distribution (−1).
+
+### XAUUSD SMC-lite — `src/xau.ts` (skill: xauusd-smc-signals)
+
+The momentum path is replaced for gold by SMC over hourly GC=F candles
+(Yahoo Finance, free) + the live spot quote:
+
+- **Zone score 0–10** with the skill's weights: freshness 30%,
+  departure 25%, HTF alignment 20%, time-at-level 10%, zone width 10%,
+  volume 5%. Bar **7** in a kill zone, **8** outside it.
+- **SL = swing high/low ± 17 points** (the room's M15 rule — SignalVault
+  refreshes every 15 minutes). TP1 1.5R, TP2 2.5R, RR ≥ 1:1.5 enforced.
+- **Kill zones (WIB):** London 14:00–17:00, NY 19:00–22:00. Outside them
+  the bar is 8.
+- **News guard:** no NEW XAU signal within 2h before a high-impact event
+  in `config/news-guard.json` (FOMC, CPI, NFP, PPI, Retail Sales, PCE —
+  room rule). Ops keeps that file current.
+- **Expiry 1 hour** (room rule): every XAU signal carries `expiresAt`;
+  the server drops expired signals from `/api/signals`.
+- **Spot/futures calibration:** GC=F levels are shifted by the live
+  offset (spot − futures last close), recomputed every run.
+- If GC=F is unreachable, XAU falls back to the plain momentum path and
+  says so in `priceSource` (`SMC candles unavailable — momentum
+  fallback`), with the bar raised to 8 when macro sentiment is neutral.
+
+### Gold macro sentiment — `src/macro.ts` (skill: gold-macro-sentiment)
+
+- Sources: Yahoo Finance daily closes for DXY (`DX-Y.NYB`), US 10Y
+  (`^TNX`), VIX (`^VIX`), S&P 500 (`^GSPC`).
+- Score −4..+4 (+1 per bullish factor, −1 per bearish): DXY down ≥0.1%
+  bullish / up bearish; US10Y down ≥0.02pp bullish / up bearish;
+  VIX > 25 bullish (risk-off) / < 15 bearish; SPX down ≥0.5% bullish
+  (risk-off rotation). SPX up is NOT scored bearish — liquidity
+  expansion lifts gold too.
+- Bias: score ≥ +2 BULLISH, ≤ −2 BEARISH, else NEUTRAL.
+- Gate: a strong sentiment (|score| ≥ 2) against the technical direction
+  **vetoes** the XAU signal; neutral sentiment (0) raises the bar to 8.
+- Deliberately NOT used as an intraday input: COT CFTC (weekly, slow —
+  never a reason for one M5/M15-scale signal), ETF holdings, central-bank
+  buying, COMEX delivery (weekly/quarterly context, not intraday).
+
+### What was assessed and NOT applied
+
+- **trading-signal (smart-money on-chain signals):** the feed returns
+  per-token microcap trades on BSC/Solana (e.g. freshly launched
+  tokens), not signals for majors — attaching it to BTC/ETH/SOL would be
+  misleading, so it is not wired in. Its principles (prefer `active`
+  signals, weight by `smartMoneyCount`, distrust high `exitRate`) are
+  documented here for the day a majors feed exists.
+- **Contract rules:** the six enclave rules are unchanged. The skills
+  map to signal quality + proposed parameters (size/leverage), not to
+  new enclave rules — adding a rule would force a contract re-registration
+  and a WIT change for no traction gain.
 
 ## What it is NOT
 
