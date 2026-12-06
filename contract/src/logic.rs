@@ -1,0 +1,252 @@
+//! SignalVault risk-profile logic — pure, host-free, unit-testable.
+//!
+//! A user seals a [`RiskProfile`] in the enclave with `store`. The agent
+//! never sees any of its numbers: `check` takes a candidate trade's
+//! parameters and answers each rule with `true` / `false` only.
+//!
+//! Rules are evaluated against the profile that belongs to the DID the
+//! call acts for (`calling_user_did`), never a DID taken from the input.
+//!
+//! Validation errors name the FIELD, never the value.
+
+use serde::{Deserialize, Serialize};
+use std::collections::BTreeMap;
+use std::fmt;
+
+/// A user's private trading risk profile.
+///
+/// All percentages are percent-of-account (0–100). `min_risk_reward` is a
+/// ratio (e.g. 1.5 = the trade must risk 1 to make at least 1.5).
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct RiskProfile {
+    /// Schema version. Must be 1.
+    pub version: u32,
+    /// Max percent of the account risked on a single trade.
+    pub max_position_pct: f64,
+    /// Max leverage allowed.
+    pub max_leverage: f64,
+    /// Max percent of the account allowed to be lost in one day.
+    pub max_daily_loss_pct: f64,
+    /// Minimum risk:reward a trade must offer.
+    pub min_risk_reward: f64,
+    /// Pairs the user never wants to trade (e.g. `["ZECUSDT"]`).
+    #[serde(default)]
+    pub blacklisted_pairs: Vec<String>,
+    /// Max total percent of the account at risk across all open trades.
+    pub max_open_risk_pct: f64,
+}
+
+/// The rules a `check` call asks about. Only the rules present are
+/// answered; every field is optional. A candidate trade is described by
+/// the numbers below — the agent proposes them, the enclave judges them.
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct CheckRules {
+    /// Candidate position size, percent of account.
+    #[serde(default)]
+    pub position_pct: Option<f64>,
+    /// Candidate leverage.
+    #[serde(default)]
+    pub leverage: Option<f64>,
+    /// Candidate pair, e.g. `"BTCUSDT"`.
+    #[serde(default)]
+    pub pair: Option<String>,
+    /// Candidate trade's risk:reward.
+    #[serde(default)]
+    pub risk_reward: Option<f64>,
+    /// Account loss so far today, percent of account.
+    #[serde(default)]
+    pub daily_loss_pct: Option<f64>,
+    /// Total percent of account that would be at risk if this trade opens.
+    #[serde(default)]
+    pub open_risk_pct: Option<f64>,
+}
+
+/// Errors. They name the field, never the value.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum VaultError {
+    /// No risk profile stored for this DID yet.
+    NoRecord,
+    /// Stored bytes do not parse as a RiskProfile.
+    CorruptRecord,
+    /// `store`/`forget` called on a delegated (agent) call.
+    NotSelfCall,
+    /// The host did not supply a calling-user DID.
+    MissingDid,
+    /// Input JSON is missing or malformed.
+    InvalidInput(&'static str),
+    /// A field failed validation.
+    InvalidField(&'static str),
+    /// `check` was asked no rules at all.
+    NoRules,
+}
+
+impl fmt::Display for VaultError {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
+            VaultError::NoRecord => write!(f, "no risk profile stored for this user"),
+            VaultError::CorruptRecord => write!(f, "stored risk profile is corrupt"),
+            VaultError::NotSelfCall => {
+                write!(f, "only the user themself may write their own profile")
+            }
+            VaultError::MissingDid => write!(f, "missing calling user did"),
+            VaultError::InvalidInput(what) => write!(f, "invalid input: {what}"),
+            VaultError::InvalidField(field) => write!(f, "invalid field: {field}"),
+            VaultError::NoRules => write!(f, "no rules asked"),
+        }
+    }
+}
+
+impl std::error::Error for VaultError {}
+
+/// Key a profile by the caller's DID, hex-encoded. Used for `store` and
+/// `forget`: refuses delegated calls, so only the user writes their own row.
+pub fn self_only_key(
+    calling_user_did: Option<&[u8]>,
+    is_delegated: bool,
+) -> Result<String, VaultError> {
+    if is_delegated {
+        return Err(VaultError::NotSelfCall);
+    }
+    subject_key(calling_user_did)
+}
+
+/// Key a profile by the DID the call acts for. Used for `check`: on an
+/// agent's call this is the customer who granted it — the agent cannot
+/// name anyone else.
+pub fn subject_key(calling_user_did: Option<&[u8]>) -> Result<String, VaultError> {
+    match calling_user_did {
+        Some(did) if !did.is_empty() => Ok(hex::encode(did)),
+        _ => Err(VaultError::MissingDid),
+    }
+}
+
+/// Parse + validate a `store` body (raw JSON bytes) into a [`RiskProfile`].
+pub fn parse_profile(bytes: &[u8]) -> Result<RiskProfile, VaultError> {
+    let mut profile: RiskProfile = serde_json::from_slice(bytes)
+        .map_err(|_| VaultError::InvalidInput("profile is not valid JSON"))?;
+    validate_profile(&mut profile)?;
+    Ok(profile)
+}
+
+fn check_range(value: f64, field: &'static str, min: f64, max: f64) -> Result<(), VaultError> {
+    if !value.is_finite() || value < min || value > max {
+        return Err(VaultError::InvalidField(field));
+    }
+    Ok(())
+}
+
+fn validate_profile(profile: &mut RiskProfile) -> Result<(), VaultError> {
+    if profile.version != 1 {
+        return Err(VaultError::InvalidField("version"));
+    }
+    check_range(profile.max_position_pct, "max_position_pct", 0.0, 100.0)?;
+    // Strictly positive: a zero cap would forbid every trade, which is
+    // almost certainly a mistake, not an intent.
+    if profile.max_position_pct <= 0.0 {
+        return Err(VaultError::InvalidField("max_position_pct"));
+    }
+    check_range(profile.max_leverage, "max_leverage", 1.0, 125.0)?;
+    check_range(profile.max_daily_loss_pct, "max_daily_loss_pct", 0.0, 100.0)?;
+    if profile.max_daily_loss_pct <= 0.0 {
+        return Err(VaultError::InvalidField("max_daily_loss_pct"));
+    }
+    check_range(profile.min_risk_reward, "min_risk_reward", 0.0, 20.0)?;
+    if profile.min_risk_reward <= 0.0 {
+        return Err(VaultError::InvalidField("min_risk_reward"));
+    }
+    check_range(profile.max_open_risk_pct, "max_open_risk_pct", 0.0, 100.0)?;
+    if profile.max_open_risk_pct <= 0.0 {
+        return Err(VaultError::InvalidField("max_open_risk_pct"));
+    }
+    if profile.max_open_risk_pct < profile.max_position_pct {
+        return Err(VaultError::InvalidField("max_open_risk_pct"));
+    }
+    // Normalise the blacklist to upper-case, de-duplicated, and validate
+    // the shape (letters/digits, 3–20 chars, e.g. BTCUSDT, XAUUSD).
+    let mut pairs: Vec<String> = Vec::with_capacity(profile.blacklisted_pairs.len());
+    for raw in &profile.blacklisted_pairs {
+        let pair = raw.trim().to_ascii_uppercase();
+        if pair.len() < 3
+            || pair.len() > 20
+            || !pair.bytes().all(|b| b.is_ascii_alphanumeric())
+        {
+            return Err(VaultError::InvalidField("blacklisted_pairs"));
+        }
+        if !pairs.contains(&pair) {
+            pairs.push(pair);
+        }
+    }
+    profile.blacklisted_pairs = pairs;
+    Ok(())
+}
+
+/// Parse a `check` body: `{ "rules": { ... } }`.
+pub fn parse_rules(bytes: &[u8]) -> Result<CheckRules, VaultError> {
+    #[derive(Deserialize)]
+    #[serde(deny_unknown_fields)]
+    struct CheckInput {
+        rules: CheckRules,
+    }
+    let input: CheckInput =
+        serde_json::from_slice(bytes).map_err(|_| VaultError::InvalidInput("rules"))?;
+    Ok(input.rules)
+}
+
+/// Answer every rule present. Only the rules asked are answered.
+/// Unknown rule keys are rejected at parse time (`deny_unknown_fields`).
+/// An empty rule set is an error — an empty check is meaningless and
+/// failing closed is safer than answering "all true" vacuously.
+pub fn evaluate(profile: &RiskProfile, rules: &CheckRules) -> Result<BTreeMap<String, bool>, VaultError> {
+    let mut answers: BTreeMap<String, bool> = BTreeMap::new();
+
+    if let Some(v) = rules.position_pct {
+        if !v.is_finite() || v < 0.0 {
+            return Err(VaultError::InvalidField("position_pct"));
+        }
+        answers.insert("position_pct".to_string(), v <= profile.max_position_pct);
+    }
+    if let Some(v) = rules.leverage {
+        if !v.is_finite() || v < 1.0 {
+            return Err(VaultError::InvalidField("leverage"));
+        }
+        answers.insert("leverage".to_string(), v <= profile.max_leverage);
+    }
+    if let Some(pair) = &rules.pair {
+        let pair = pair.trim().to_ascii_uppercase();
+        if pair.is_empty() {
+            return Err(VaultError::InvalidField("pair"));
+        }
+        answers.insert(
+            "pair".to_string(),
+            !profile.blacklisted_pairs.iter().any(|b| b == &pair),
+        );
+    }
+    if let Some(v) = rules.risk_reward {
+        if !v.is_finite() || v <= 0.0 {
+            return Err(VaultError::InvalidField("risk_reward"));
+        }
+        answers.insert("risk_reward".to_string(), v >= profile.min_risk_reward);
+    }
+    if let Some(v) = rules.daily_loss_pct {
+        if !v.is_finite() || v < 0.0 {
+            return Err(VaultError::InvalidField("daily_loss_pct"));
+        }
+        answers.insert(
+            "daily_loss_pct".to_string(),
+            v <= profile.max_daily_loss_pct,
+        );
+    }
+    if let Some(v) = rules.open_risk_pct {
+        if !v.is_finite() || v < 0.0 {
+            return Err(VaultError::InvalidField("open_risk_pct"));
+        }
+        answers.insert("open_risk_pct".to_string(), v <= profile.max_open_risk_pct);
+    }
+
+    if answers.is_empty() {
+        return Err(VaultError::NoRules);
+    }
+    Ok(answers)
+}

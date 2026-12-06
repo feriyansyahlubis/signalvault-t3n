@@ -1,0 +1,59 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>SignalVault — trading signals checked against your sealed risk profile</title>
+<meta name="description" content="Free trading signals (BTC/ETH/SOL/XRP/ZEC + XAUUSD) approved or blocked by a risk profile sealed inside a Terminal 3 TEE contract. The agent only ever gets yes/no answers.">
+<link rel="stylesheet" href="/styles.css">
+</head>
+<body>
+<header>
+  <div class="wrap">
+    <h1>SignalVault</h1>
+    <p class="tagline">Trading signals, approved or blocked by <strong>your sealed risk profile</strong> — inside a Terminal&nbsp;3 TEE contract. The agent never sees your numbers; it only gets yes/no answers.</p>
+    <p class="badges"><span id="mode-badge" class="badge">…</span> <span id="contract-badge" class="badge dim">…</span></p>
+  </div>
+</header>
+
+<main class="wrap">
+  <section id="analytics" aria-label="Usage analytics">
+    <h2>Usage — public proof of traction</h2>
+    <div class="stats" id="stats"></div>
+    <div class="chart" id="chart" aria-label="Checks per day"></div>
+    <p class="note" id="analytics-note"></p>
+  </section>
+
+  <section aria-label="Signals">
+    <h2>Latest signals</h2>
+    <div class="controls">
+      <label>Check against demo profile:
+        <span id="profile-buttons" role="group" aria-label="Demo risk profile"></span>
+      </label>
+      <button id="refresh" type="button">Refresh</button>
+      <span id="generated" class="dim"></span>
+    </div>
+    <p id="sample-warning" class="warning" hidden>⚠ SAMPLE DATA — live price feeds are unreachable right now, so these signals use a fixed, labelled snapshot. They are not live prices.</p>
+    <div id="signals" class="cards"></div>
+    <p class="dim" id="failed"></p>
+  </section>
+
+  <section aria-label="How it works">
+    <h2>How it works</h2>
+    <ol class="how">
+      <li><strong>You seal a risk profile</strong> (max position size, leverage, daily-loss cap, minimum risk:reward, blacklisted pairs) in the SignalVault TEE contract on Terminal&nbsp;3. It is stored under your DID; only the contract can read it.</li>
+      <li><strong>The agent computes signals</strong> from public prices (CoinGecko spot + Bitget futures cross-check + gold-api for XAU) with a documented, simple momentum method.</li>
+      <li><strong>Before a signal is shown as approved</strong>, the agent asks the enclave: <em>does this trade pass this user's profile?</em> The answer is yes/no per rule — the agent never learns the profile's numbers.</li>
+      <li><strong>Every check is counted</strong> in the public analytics above (DIDs are hashed, never stored). In live mode the counts also come from T3N's own usage report.</li>
+    </ol>
+    <p class="disclaimer">Signals are a documented heuristic, not predictions. No accuracy or profit is promised, nothing here is financial advice, and SignalVault never executes trades or touches your funds. <a href="https://github.com/feriyansyahlubis/signalvault-t3n">Source code</a> · <a href="/api/health">API health</a></p>
+  </section>
+</main>
+
+<footer>
+  <div class="wrap dim">SignalVault — built for the Terminal&nbsp;3 Build+Scale Agent Micro Grant (DoraHacks). Powered by the Terminal&nbsp;3 Developer Platform (T3N). <a href="https://x.com/terminal3io">@terminal3io</a></div>
+</footer>
+
+<script src="/app.js"></script>
+</body>
+</html>

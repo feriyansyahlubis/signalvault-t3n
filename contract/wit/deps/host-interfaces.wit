@@ -1,0 +1,23 @@
+// Host kv-store + logging interfaces, as documented at
+// https://docs.terminal3.io/developers/adk/get-started/walkthrough/write-contract
+// (package `host:interfaces@2.4.0`).
+//
+// Only the functions this contract actually uses are declared here: a
+// component may import a subset of a host interface's functions, and
+// declaring exactly what we use keeps the import type minimal so a host
+// revision that adds functions cannot break instantiation.
+//
+// kv-store calls take the FULL map name (`z:<tid>:<map>`); the map must
+// exist before the contract reads or writes it.
+
+package host:interfaces@2.4.0;
+
+interface kv-store {
+  put: func(map: string, key: string, value: list<u8>) -> result<_, string>;
+  get: func(map: string, key: string) -> result<option<list<u8>>, string>;
+  delete: func(map: string, key: string) -> result<bool, string>;
+}
+
+interface logging {
+  info: func(message: string) -> result<_, string>;
+}

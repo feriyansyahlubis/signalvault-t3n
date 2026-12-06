@@ -1,0 +1,24 @@
+// Host tenant-context interface, as documented at
+// https://docs.terminal3.io/developers/adk/get-started/walkthrough/write-contract
+// (package `host:tenant@2.0.0`, interface `tenant-context`).
+//
+// Only the accessors this contract actually uses are declared here: a
+// component may import a subset of a host interface's functions, and
+// declaring exactly what we use keeps the import type minimal so a host
+// revision that adds accessors cannot break instantiation.
+
+package host:tenant@2.0.0;
+
+interface tenant-context {
+  /// Raw tenant DID bytes (the `did:t3n:` suffix, without the prefix).
+  /// Hex-encode before use in a `z:<tid>:` path.
+  tenant-did: func() -> list<u8>;
+
+  /// DID of the user this call acts for, if the caller is acting for one.
+  /// On an agent's call this is the customer who granted it; on a self
+  /// call it is the caller themselves.
+  calling-user-did: func() -> option<list<u8>>;
+
+  /// Whether this call is delegated (an agent acting for a user).
+  is-delegated: func() -> bool;
+}
