@@ -27,7 +27,7 @@ import {
   type CheckedSignal,
 } from "./risk.js";
 
-const SERVER_INFO = { name: "signalvault", version: "0.2.0" };
+const SERVER_INFO = { name: "signalvault", version: "0.2.1" };
 const PROTOCOL_VERSION = "2024-11-05";
 
 /** Demo-mode daily booking ledger (same shared-budget note as the dashboard). */

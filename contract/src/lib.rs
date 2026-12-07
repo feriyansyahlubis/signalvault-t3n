@@ -74,7 +74,9 @@ mod guest {
             let profile = logic::parse_profile(&input(&req)?).map_err(|e| e.to_string())?;
             let bytes = serde_json::to_vec(&profile).map_err(|e| e.to_string())?;
 
-            kv_store::put(&vault_map(), &key, &bytes)?;
+            // kv-store keys are bytes on the node (key: list<u8>) — pass
+            // the hex key as bytes, not as a string.
+            kv_store::put(&vault_map(), key.as_bytes(), &bytes)?;
             logging::info("store: risk profile saved")?; // never log a value
 
             reply(json!({ "stored": true, "custom": { "vault_op": "store" } }))
@@ -89,7 +91,7 @@ mod guest {
             let request = logic::parse_rules(&input(&req)?).map_err(|e| e.to_string())?;
             let rules = &request.rules;
 
-            let bytes = kv_store::get(&vault_map(), &key)?
+            let bytes = kv_store::get(&vault_map(), key.as_bytes())?
                 .ok_or_else(|| logic::VaultError::NoRecord.to_string())?;
             let profile: logic::RiskProfile = serde_json::from_slice(&bytes)
                 .map_err(|_| logic::VaultError::CorruptRecord.to_string())?;
@@ -113,7 +115,7 @@ mod guest {
             if let Some(commit) = rules.commit_risk_pct {
                 let day = request.day.as_deref().unwrap_or_default();
                 let usage_key = usage_key(&key, day);
-                let cumulative = match kv_store::get(&usage_map(), &usage_key)? {
+                let cumulative = match kv_store::get(&usage_map(), usage_key.as_bytes())? {
                     Some(row) => {
                         let usage = logic::parse_usage(&row).map_err(|e| e.to_string())?;
                         // Defensive: a row for another day under this key
@@ -136,7 +138,7 @@ mod guest {
                     let usage = logic::DailyUsage { day: day.to_string(), cumulative_risk_pct: new_total };
                     let usage_bytes =
                         serde_json::to_vec(&usage).map_err(|e| e.to_string())?;
-                    kv_store::put(&usage_map(), &usage_key, &usage_bytes)?;
+                    kv_store::put(&usage_map(), usage_key.as_bytes(), &usage_bytes)?;
                     committed = true;
                 }
             }
@@ -160,7 +162,7 @@ mod guest {
             )
             .map_err(|e| e.to_string())?;
 
-            let deleted = kv_store::delete(&vault_map(), &key)?;
+            let deleted = kv_store::delete(&vault_map(), key.as_bytes())?;
             logging::info("forget: risk profile deleted")?;
 
             reply(json!({ "deleted": deleted, "custom": { "vault_op": "forget" } }))

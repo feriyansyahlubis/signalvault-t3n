@@ -123,7 +123,7 @@ async function stepWasm(): Promise<void> {
     status: wit.code === 0 ? "PASS" : "FAIL",
     detail:
       wit.code === 0
-        ? "component builds; exports z:signalvault/contracts@0.2.0"
+        ? "component builds; exports z:signalvault/contracts@0.2.1"
         : (wit.stderr || wit.stdout).trim().split("\n").slice(-3).join(" | "),
   });
 }

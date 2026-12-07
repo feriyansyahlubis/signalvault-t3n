@@ -9,13 +9,20 @@
 //
 // kv-store calls take the FULL map name (`z:<tid>:<map>`); the map must
 // exist before the contract reads or writes it.
+//
+// FIX 2026-12-07 (Ian C, T3N): the node's real kv-store interface takes
+// the key as `list<u8>` (bytes), NOT `string`. Declaring `key: string`
+// compiled fine but the component could not instantiate on the node
+// ("The contract could not be compiled or loaded") — a real ABI
+// mismatch on all three kv-store functions. The walkthrough doc this
+// file was copied from shows `string`; the node disagrees.
 
 package host:interfaces@2.4.0;
 
 interface kv-store {
-  put: func(map: string, key: string, value: list<u8>) -> result<_, string>;
-  get: func(map: string, key: string) -> result<option<list<u8>>, string>;
-  delete: func(map: string, key: string) -> result<bool, string>;
+  put: func(map: string, key: list<u8>, value: list<u8>) -> result<_, string>;
+  get: func(map: string, key: list<u8>) -> result<option<list<u8>>, string>;
+  delete: func(map: string, key: list<u8>) -> result<bool, string>;
 }
 
 interface logging {

@@ -120,4 +120,4 @@ export const DEMO_PROFILE_NAMES = Object.keys(DEMO_PROFILES);
 export const CONTRACT_TAIL = "risk-vault";
 /** Second map tail: per-DID per-day booked risk (v0.2.0 commit feature). */
 export const USAGE_TAIL = "risk-usage";
-export const CONTRACT_VERSION_DEFAULT = "0.2.0";
+export const CONTRACT_VERSION_DEFAULT = "0.2.1";

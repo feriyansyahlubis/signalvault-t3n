@@ -1,6 +1,6 @@
 [package]
 name = "signalvault-risk-vault"
-version = "0.2.0"
+version = "0.2.1"
 edition = "2021"
 description = "SignalVault TEE contract: a user's private trading risk profile, sealed in the T3N enclave. The agent only ever gets yes/no answers."
 license = "MIT"
