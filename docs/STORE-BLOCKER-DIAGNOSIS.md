@@ -300,3 +300,22 @@ POST /api/check {"pii_did":"did:t3n:ce5410a1a80da52e0035471919363b0178ad00a6",
 Server dibiarkan jalan di :3000 (mode live) untuk demo/traction.
 Langkah berikut (BELUM dilakukan): deploy Vercel → traction sprint →
 submit DoraHacks sebelum 24 Des 2026 22:59 WIB. Target skor: 80% traksi.
+
+### Addendum 21:35–21:45 WIB — live check terbukti penuh + temuan biaya kredit
+
+- Verifikasi live lengkap (semua `checkMode: "live-tee"`):
+  - `check` biasa (BTCUSDT): semua jawaban `true`, `allPassed: true`.
+  - `check` pair ZECUSDT (blacklisted di profil tersimpan): `pair: false`,
+    `allPassed: false` — profil tersegel benar-benar ditegakkan.
+  - `check` + commit (`commit_risk_pct: 1`, day `2026-12-07`):
+    `daily_risk: true`, **`committed: true`** — jalur map kedua
+    (`risk-usage`, get+put dengan key bytes) ikut terbukti live.
+- **Temuan operasional — biaya kredit agen TINGGI:** tiap invoke `check`
+  membakar ~15 kredit (pola teramati: funding 5 → 1 check lalu 403
+  `insufficient_credit`; +5 → 1 check; +50 → 2 check). Bukan bug
+  kontrak — grant tetap valid, yang habis saldonya. Agen di-top-up
+  500 kredit (total funding hari ini 560 kredit dari saldo akun 20.000
+  test credits → ~1.300 check tersisa di akun). Untuk demo/traction:
+  top-up agen dalam jumlah besar sekaligus dan pantau saldo; bila
+  `/api/check` 403 `insufficient_credit`, top-up lagi — jangan kira
+  kontraknya rusak.
