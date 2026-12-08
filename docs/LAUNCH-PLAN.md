@@ -1,5 +1,12 @@
 # Launch plan — 7 Dec → 24 Dec 2026 (deadline 23:59 WIB)
 
+**Status 8 Des 2026:** live-tee terverifikasi ulang (2 check hari ini,
+`checkMode:"live-tee"`); adaptasi Netlify Functions selesai + mock-test
+lolos; `npm run verify` 7/7. **Belum deploy publik** — butuh login
+Netlify via browser (langkah di `docs/NETLIFY-DEPLOY.md`). Saldo agen
+≈ 470 kredit (≈ 31 check). Paket submit draft di
+`submission/SUBMISSION.md` — JANGAN submit sebelum deploy live.
+
 Scoring is **Traction 80% + Visibility 20%**, no jury, no demo day. The
 winner is the most-used solution. This plan is built around that single
 fact: **launch fast, then distribute every day.**
@@ -49,16 +56,18 @@ block) + a score card image.
 
 ## Deployment (free)
 
-- **Dashboard + API**: Vercel (free tier) — `vercel deploy` from this repo
-  root, env vars (`T3N_API_KEY`, `ORG_DID`, `AGENT_DID`, `AGENT_API_KEY`,
-  `SIGNALVAULT_CONTRACT*`) set in the Vercel dashboard, never in the repo.
-  Note: `data/analytics.json` is local file state — on Vercel it resets
-  per deployment. For launch, the authoritative traction numbers come
-  from the T3N usage report (`/api/analytics` merges them in live mode);
-  the local file is a fallback. If the team wants durable local counters,
-  point `DATA_DIR` at a tiny persistent store before launch (see README).
-- **Contract**: already registered on T3N testnet (step 3 above); the
-  dashboard talks to it through the agent key.
+- **Dashboard + API: Netlify (PRIMARY, 8 Des 2026)** — adaptasi selesai
+  (lihat `docs/NETLIFY-DEPLOY.md`): `netlify/functions/api.ts` membungkus
+  listener yang sama dengan `npm start` via serverless-http, publish
+  `dashboard/public`. Deploy dari GitHub via UI Netlify + 7 env var T3N
+  (langkah persis di NETLIFY-DEPLOY.md). Pola yang sama dengan CMC
+  (commit 734bc14), yang sudah LIVE di Netlify Free.
+- **Vercel (ALTERNATIF, TERBLOKIR)**: konektor Vercel Muse belum
+  terhubung (8 Des 2026) + akun Vercel user pernah gagal verifikasi SMS.
+  Bila mau coba: https://agent.meta.ai/connectors/connect/vercel —
+  tapi Netlify adalah jalur utama.
+- **Contract**: sudah terdaftar di T3N testnet (v0.2.1, id 1252);
+  dashboard bicara ke kontrak lewat agent key.
 
 ## Risks
 

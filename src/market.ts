@@ -31,7 +31,14 @@ export interface PairMarket {
   fetchedAt: string; // ISO timestamp
 }
 
-const FETCH_TIMEOUT_MS = 12_000;
+/**
+ * Per-request fetch timeout. 10s (was 12s): the signal refresh fetches
+ * all pairs in parallel with one retry, so its worst case is ~2x10s+0.8s
+ * ≈ 21s — inside Netlify's 26s proxy rewrite timeout (same tightening
+ * the CMC build made in commit 734bc14). Individual pairs that time out
+ * are reported in `failed`, never invented.
+ */
+const FETCH_TIMEOUT_MS = 10_000;
 
 export interface FetchJsonOptions {
   retries?: number;

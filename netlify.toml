@@ -1,0 +1,30 @@
+# Netlify config — SignalVault (Terminal 3)
+# Functions run the same Node http listener as `npm start` via
+# serverless-http (netlify/functions/api.ts). Static dashboard is served
+# from dashboard/public by Netlify's CDN.
+# Secrets (T3N_API_KEY, ORG_DID, AGENT_DID, AGENT_API_KEY,
+# SIGNALVAULT_CONTRACT*) are NEVER set here — only via Netlify UI/CLI
+# env vars. Without them the site still serves in LOCAL (demo) mode.
+# @terminal3/t3n-sdk stays external (required at runtime from the
+# deployed node_modules) so its WASM component loading keeps working
+# exactly like it does under tsx locally.
+
+[build]
+  command = "echo Building Functions"
+  publish = "dashboard/public"
+
+[functions]
+  directory = "netlify/functions"
+  external_node_modules = ["@terminal3/t3n-sdk"]
+  node_bundler = "esbuild"
+
+[[redirects]]
+  from = "/api/*"
+  to = "/.netlify/functions/api/:splat"
+  status = 200
+  force = true
+
+[[redirects]]
+  from = "/*"
+  to = "/index.html"
+  status = 200

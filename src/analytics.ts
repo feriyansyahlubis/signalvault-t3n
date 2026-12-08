@@ -68,8 +68,19 @@ export interface AnalyticsSummary {
   t3n: { activityCount30d: number | null; workflowExecutions30d: number | null } | null;
 }
 
-const DATA_DIR = path.join(process.cwd(), "data");
-const DATA_FILE = path.join(DATA_DIR, "analytics.json");
+/**
+ * Where the analytics file lives. Read lazily (per call, not at import)
+ * so a serverless entry point can point it at a writable directory
+ * (e.g. /tmp on Netlify, where the bundle dir is read-only) before the
+ * first request is handled. Defaults to ./data next to the process cwd.
+ */
+function dataDir(): string {
+  return process.env.SIGNALVAULT_DATA_DIR || path.join(process.cwd(), "data");
+}
+
+function dataFile(): string {
+  return path.join(dataDir(), "analytics.json");
+}
 const MAX_ROWS = 10_000;
 const MAX_HISTORY_ROWS = 500;
 
@@ -83,7 +94,7 @@ function empty(): AnalyticsData {
 
 export async function loadAnalytics(): Promise<AnalyticsData> {
   try {
-    const raw = await readFile(DATA_FILE, "utf8");
+    const raw = await readFile(dataFile(), "utf8");
     const data = JSON.parse(raw) as AnalyticsData;
     if (!Array.isArray(data.checks)) return empty();
     if (!Array.isArray(data.history)) data.history = [];
@@ -93,10 +104,20 @@ export async function loadAnalytics(): Promise<AnalyticsData> {
   }
 }
 
+/**
+ * Best-effort persist: analytics must never 500 a request. On a read-only
+ * serverless filesystem the write fails and is logged; the in-memory run
+ * still serves, and the authoritative traction numbers come from the T3N
+ * usage report in live mode (see /api/analytics).
+ */
 async function save(data: AnalyticsData): Promise<void> {
-  await mkdir(DATA_DIR, { recursive: true });
-  data.updatedAt = new Date().toISOString();
-  await writeFile(DATA_FILE, JSON.stringify(data, null, 2), "utf8");
+  try {
+    await mkdir(dataDir(), { recursive: true });
+    data.updatedAt = new Date().toISOString();
+    await writeFile(dataFile(), JSON.stringify(data, null, 2), "utf8");
+  } catch (err) {
+    console.warn("[analytics] persist failed (non-fatal):", String((err as Error).message));
+  }
 }
 
 export async function recordCheck(row: Omit<CheckRow, "day" | "at">): Promise<void> {
