@@ -1,11 +1,14 @@
 # Launch plan — 7 Dec → 24 Dec 2026 (deadline 23:59 WIB)
 
-**Status 8 Des 2026:** live-tee terverifikasi ulang (2 check hari ini,
-`checkMode:"live-tee"`); adaptasi Netlify Functions selesai + mock-test
-lolos; `npm run verify` 7/7. **Belum deploy publik** — butuh login
-Netlify via browser (langkah di `docs/NETLIFY-DEPLOY.md`). Saldo agen
-≈ 470 kredit (≈ 31 check). Paket submit draft di
-`submission/SUBMISSION.md` — JANGAN submit sebelum deploy live.
+**Status 8 Des 2026 17:26 WIB:** DEPLOY PUBLIK LIVE + terverifikasi —
+https://signalvault-t3n.netlify.app (site Netlify
+1c491184-52e4-47aa-834e-2d6f8e7a60a4, deploy 6b17da0b6f2c460d6f34e619);
+`/api/health` mode live; `/api/signals` live sample false; 1 live check
+via URL publik `checkMode:"live-tee"` allPassed true. Agen T3N baru
+did:t3n:74b3b66b159d7998edab970028d369880f9f1072, saldo ≈ 490 kredit
+(≈ 32 check). Paket submit draft di `submission/SUBMISSION.md` —
+submit menunggu keputusan parent. Detail deploy:
+`docs/NETLIFY-DEPLOY-BRIEF-2026-12-08.md`.
 
 Scoring is **Traction 80% + Visibility 20%**, no jury, no demo day. The
 winner is the most-used solution. This plan is built around that single
@@ -57,7 +60,7 @@ block) + a score card image.
 ## Deployment (free)
 
 - **Dashboard + API: Netlify (PRIMARY, 8 Des 2026)** — adaptasi selesai
-  (lihat `docs/NETLIFY-DEPLOY.md`): `netlify/functions/api.ts` membungkus
+  (lihat `docs/NETLIFY-DEPLOY.md`): `netlify/functions/api.mts` membungkus
   listener yang sama dengan `npm start` via serverless-http, publish
   `dashboard/public`. Deploy dari GitHub via UI Netlify + 7 env var T3N
   (langkah persis di NETLIFY-DEPLOY.md). Pola yang sama dengan CMC

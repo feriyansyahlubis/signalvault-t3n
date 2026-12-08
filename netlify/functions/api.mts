@@ -1,5 +1,9 @@
 /**
- * netlify/functions/api.ts — Netlify Functions entry point.
+ * netlify/functions/api.mts — Netlify Functions entry point.
+ *
+ * NOTE: .mts (not .ts) so Netlify's esbuild bundler emits an ES module.
+ * As .ts it emitted CJS, and require() of the ESM-only @terminal3/t3n-sdk
+ * crashed the function with ERR_REQUIRE_ESM (seen live 8 Dec 2026).
  *
  * Wraps the same request listener the standalone server uses
  * (src/app.ts) with serverless-http, so every /api/* route runs as a

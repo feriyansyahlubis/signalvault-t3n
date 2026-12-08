@@ -8,7 +8,7 @@ publik** — langkah di bawah butuh browser/login Netlify (manusia), ~10 menit.
 - `src/app.ts` — listener + lazy init, dipakai bersama oleh `npm start`
   dan Netlify Function. Route sinyal refresh lazy (single-flight, cache
   15 mnt); handshake T3N lazy hanya di `/api/check` pertama.
-- `netlify/functions/api.ts` — `serverless-http` membungkus listener yang
+- `netlify/functions/api.mts` — `serverless-http` membungkus listener yang
   sama. `SIGNALVAULT_DATA_DIR=/tmp/signalvault-data` (bundle read-only).
 - `netlify.toml` — publish `dashboard/public`; `/api/*` →
   `/.netlify/functions/api/:splat`; SPA fallback `/index.html`.

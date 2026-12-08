@@ -2,7 +2,7 @@
  * Manual verification for the Netlify Function entry point — NOT part of
  * `npm test` (it hits live price feeds).
  *
- * Simulates Netlify invoking netlify/functions/api.ts with mock events:
+ * Simulates Netlify invoking netlify/functions/api.mts with mock events:
  * GET /api/health (no init), GET /api/signals (lazy signal refresh),
  * GET / (static dashboard — answered by the listener when run locally;
  * on Netlify the CDN serves public/ before the function is hit).
@@ -13,7 +13,7 @@
  * agent credits per call; live-tee is verified separately via the
  * standalone server).
  */
-import { handler } from "../netlify/functions/api.js";
+import { handler } from "../netlify/functions/api.mjs";
 
 function event(method: string, path: string) {
   return {

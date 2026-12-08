@@ -1,7 +1,7 @@
 /**
  * SignalVault app — the request listener + lazy init, shared by the
  * standalone server (`src/server.ts`, `npm start`) and the Netlify
- * Function (`netlify/functions/api.ts`).
+ * Function (`netlify/functions/api.mts`).
  *
  * Why lazy: a serverless container cold-starts on every first request.
  * The standalone server connects to T3N and refreshes signals at boot;

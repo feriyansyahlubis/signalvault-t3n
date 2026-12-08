@@ -1,6 +1,6 @@
 # DoraHacks submission — Terminal 3: SignalVault
 
-Status: **DRAFT — JANGAN SUBMIT sebelum deploy live terverifikasi.**
+Status: **DRAFT — deploy live SUDAH terverifikasi 8 Des 2026 17:26 WIB; submit menunggu keputusan parent.**
 Deadline: 24 Des 2026 22:59 WIB. Pool $1.800. Skor: Traction 80% +
 Visibility 20% (tanpa juri, tanpa demo day — yang paling banyak dipakai
 yang menang).
@@ -37,8 +37,7 @@ Verified live on T3N testnet (contract v0.2.1, id 1252):
 
 **Repo:** https://github.com/feriyansyahlubis/signalvault-t3n
 
-**Live demo:** <!-- TODO: isi URL Netlify setelah deploy, mis.
-https://signalvault-t3n.netlify.app -->
+**Live demo:** https://signalvault-t3n.netlify.app (live 8 Des 2026 17:26 WIB; site Netlify id 1c491184-52e4-47aa-834e-2d6f8e7a60a4; deploy 6b17da0b6f2c460d6f34e619; `/api/health` mode live; 1 live check `checkMode:"live-tee"` allPassed true)
 - Dashboard publik (tanpa signup, tanpa wallet): sinyal live + 3 demo
   profile (conservative / moderate / aggressive) + analytics traksi.
 - `POST /api/check` untuk live-tee check dengan DID sendiri.
@@ -57,9 +56,9 @@ v0.2.1, id 1252 (T3N testnet). WIT: `z:signalvault/contracts@0.2.1`
 
 ## Checklist sebelum submit
 
-- [ ] Deploy Netlify live + `/api/health` mode `live` (lihat
-      docs/NETLIFY-DEPLOY.md)
-- [ ] 1 live check via URL publik → `checkMode:"live-tee"`
+- [x] Deploy Netlify live + `/api/health` mode `live` (lihat
+      docs/NETLIFY-DEPLOY.md) — 8 Des 2026 17:21 WIB
+- [x] 1 live check via URL publik → `checkMode:"live-tee"` — 8 Des 2026 17:26 WIB, allPassed true
 - [ ] Demo video ~2 mnt direkam + link ditempel di atas
 - [ ] Angka traksi terbaru diisi dari `/api/analytics`
 - [ ] Repo publik + README + LICENSE rapi (sudah)

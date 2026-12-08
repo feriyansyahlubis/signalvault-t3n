@@ -1,6 +1,8 @@
 # Netlify config — SignalVault (Terminal 3)
 # Functions run the same Node http listener as `npm start` via
-# serverless-http (netlify/functions/api.ts). Static dashboard is served
+# serverless-http (netlify/functions/api.mts — .mts so the bundler emits
+# ESM; as .ts it emitted CJS and require() of the ESM-only T3N SDK crashed
+# with ERR_REQUIRE_ESM). Static dashboard is served
 # from dashboard/public by Netlify's CDN.
 # Secrets (T3N_API_KEY, ORG_DID, AGENT_DID, AGENT_API_KEY,
 # SIGNALVAULT_CONTRACT*) are NEVER set here — only via Netlify UI/CLI
@@ -16,7 +18,10 @@
 [functions]
   directory = "netlify/functions"
   external_node_modules = ["@terminal3/t3n-sdk"]
-  node_bundler = "esbuild"
+  node_bundler = "nft"
+  # nft (not esbuild): esbuild bundles functions as CJS, and require() of
+  # the ESM-only @terminal3/t3n-sdk crashes with ERR_REQUIRE_ESM (live,
+  # 8 Dec 2026). nft traces + copies files instead, preserving ESM.
 
 [[redirects]]
   from = "/api/*"
