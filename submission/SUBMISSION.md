@@ -42,7 +42,11 @@ Verified live on T3N testnet (contract v0.2.1, id 1252):
   profile (conservative / moderate / aggressive) + analytics traksi.
 - `POST /api/check` untuk live-tee check dengan DID sendiri.
 
-**Demo video:** <!-- TODO: rekam ~2 mnt, lihat DEMO.md; upload + tempel link -->
+**Demo video:** file lokal siap `build/video/signalvault-demo-v1.mp4`
+(100,95 dtk, 1280×720 H.264 + AAC narasi Inggris, 2,5 MB — dibuat 8 Des
+~21:12 WIB dari DEMO.md; visual slide dari data live + output terminal asli,
+bukan screen recording karena VM tanpa browser headless). ⏳ TODO: upload
+YouTube Unlisted + tempel link di sini.
 
 **Contract:** `z:ce5410a1a80da52e0035471919363b0178ad00a6:risk-vault`
 v0.2.1, id 1252 (T3N testnet). WIT: `z:signalvault/contracts@0.2.1`
@@ -53,9 +57,9 @@ v0.2.1, id 1252 (T3N testnet). WIT: `z:signalvault/contracts@0.2.1`
 estimasi 17:27 WIB).
 
 **Traction (8 Des 2026 ~21:01 WIB — isi ulang saat submit):**
-- Total checks: 1 (counter `/api/analytics` EPHEMERAL — reset saat cold start
-  Netlify; sempat 1 sesudah live check 17:26 WIB, kembali 1 sesudah re-test
-  21:01 WIB)
+- Total checks: 2 (counter `/api/analytics` EPHEMERAL — reset saat cold start
+  Netlify; 1 sesudah live check 17:26 WIB, 1 sesudah re-test 21:01 WIB,
+  +1 dari check segar untuk video 21:12 WIB)
 - Unique live DIDs: 1 saat ini (1 sesudah live check 17:26 WIB — sama, reset)
 - T3N 30d activity: 13 (angka tahan lama; naik dari 10 pada 17:26 WIB, 12 pada
   19:52 WIB)
