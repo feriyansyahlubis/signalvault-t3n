@@ -46,13 +46,24 @@ Verified live on T3N testnet (contract v0.2.1, id 1252):
 
 **Contract:** `z:ce5410a1a80da52e0035471919363b0178ad00a6:risk-vault`
 v0.2.1, id 1252 (T3N testnet). WIT: `z:signalvault/contracts@0.2.1`
-(`store` / `check` / `forget`).
+(`store` / `check` / `forget`). Tenant/org DID:
+`did:t3n:ce5410a1a80da52e0035471919363b0178ad00a6` (terverifikasi via
+`/api/health`, 8 Des ~19:52 WIB). Agent DID:
+`did:t3n:74b3b66b159d7998edab970028d369880f9f1072` (~490 credits tersisa,
+estimasi 17:27 WIB).
 
-**Traction (isi angka terbaru saat submit):**
-- Total checks: <!-- /api/analytics totalChecks -->
-- Unique live DIDs: <!-- /api/analytics uniqueDidsLive -->
-- T3N 30d activity: <!-- /api/analytics t3n.activityCount30d -->
-- Checks hari ini: <!-- /api/analytics checksToday -->
+**Traction (8 Des 2026 ~21:01 WIB — isi ulang saat submit):**
+- Total checks: 1 (counter `/api/analytics` EPHEMERAL — reset saat cold start
+  Netlify; sempat 1 sesudah live check 17:26 WIB, kembali 1 sesudah re-test
+  21:01 WIB)
+- Unique live DIDs: 1 saat ini (1 sesudah live check 17:26 WIB — sama, reset)
+- T3N 30d activity: 13 (angka tahan lama; naik dari 10 pada 17:26 WIB, 12 pada
+  19:52 WIB)
+- Checks hari ini: 1 (reset yang sama; 1 live-tee check berhasil 17:26 WIB)
+- Live-tee check publik: 2× berhasil 8 Des (17:26 WIB dan 21:01 WIB,
+  `checkMode:"live-tee"`, allPassed true, 6/6 answers true). Re-test 19:52 WIB
+  dengan DID segar tanpa profil tersegel → HTTP 500 (tidak konklusif —
+  kemungkinan DID tanpa profil; 403 tanda kredit habis TIDAK muncul).
 
 ## Checklist sebelum submit
 

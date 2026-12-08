@@ -1,7 +1,7 @@
 # SignalVault — trading signals checked against your sealed risk profile
 
 > Built for the **Terminal 3 Build+Scale Agent Micro Grant** (DoraHacks, deadline 24 Dec 2026).
-> Live demo: _(deploy URL here after launch — see docs/LAUNCH-PLAN.md)_
+> Live demo: https://signalvault-t3n.netlify.app (live 8 Dec 2026; contract v0.2.1, id 1252)
 
 You want an AI agent to tell you whether a trade fits **your** risk limits —
 but you don't want to tell anyone what those limits are. SignalVault seals
@@ -105,32 +105,39 @@ docs/                SETUP-T3.md, SIGNAL-METHOD.md, LAUNCH-PLAN.md
   DIDs come only from real `check` calls; DIDs are SHA-256 hashed before
   storage.
 - The `wit/deps/` WIT files were written from the public T3 documentation
-  (only the functions used are declared). They must be re-verified against
-  the host at registration time — registration is the moment the import
-  type is actually checked. See `contract/README.md`.
+  (only the functions used are declared). Registration is the moment the import
+  type is actually checked — and it caught a real mismatch: the docs showed
+  kv-store `key: string`, the node uses `key: list<u8>` (fixed in v0.2.1,
+  contract id 1252). See `docs/STORE-BLOCKER-DIAGNOSIS.md`.
 
 ## Status
 
-- [x] TEE contract v0.2.0: tests 17/17, WASM component builds (197.534 bytes, sha256 `266b3795651397d0d1f3f6d85192a8ee5f60f5533ffad6f3550cbc6135d0f0cf`), interface
+- [x] TEE contract v0.2.1: tests 17/17, WASM component builds (197.659 bytes, sha256 `3221eeb74fe724184fa56c82fb7b4c55bac6ccb6a753dfd71ce5cb13309a3db0`), interface
       verified with `wasm-tools` (imports `host:tenant/tenant-context@2.0.0`,
-      `host:interfaces/{logging,kv-store}@2.4.0`; exports `z:signalvault/contracts@0.2.0`).
+      `host:interfaces/{logging,kv-store}@2.4.0` with `key: list<u8>`; exports `z:signalvault/contracts@0.2.1`).
       New in v0.2.0: stateful daily-risk commit (`commit_risk_pct` + `day`,
       second map `z:<tid>:risk-usage`); old v1 profiles still parse.
+      New in v0.2.1: kv-store key type fixed (`string` → `list<u8>`) — this was the
+      store blocker; see `docs/STORE-BLOCKER-DIAGNOSIS.md`.
 - [x] Agent + dashboard: local dry-run verified against live prices;
       signal history + outcome (`/api/history`); MCP server (3 tools);
       agent card; `npm run verify` 7/7 green (see `docs/EVIDENCE.md`).
-- [ ] **Blocker: T3 account + org + key** (human, ~15 min — `docs/SETUP-T3.md`)
-- [ ] Live contract registration (`contract_id` — returned once at register)
-- [ ] Public deploy + demo video + DoraHacks BUIDL submit (target: day 7)
+- [x] T3 account + org + agent + key (live, `docs/SETUP-T3.md`)
+- [x] Live contract registration: `z:ce5410a1a80da52e0035471919363b0178ad00a6:risk-vault`, id 1252 (v0.2.1)
+- [x] `check` verified against the live testnet (`/api/check` → `checkMode: "live-tee"`)
+- [x] Public deploy: https://signalvault-t3n.netlify.app (Netlify, live 8 Dec 2026)
+- [ ] Demo video (~2 min, script in `DEMO.md`)
+- [ ] DoraHacks BUIDL submit (target: 9 Dec 2026, right after the video)
+- [ ] Traction push: daily X posts with signal cards (tag @terminal3io) + Telegram @terminal3developer until 24 Dec
 
 ## Submission checklist
 
 - [x] Core running + tests green (`npm run verify` 7/7)
-- [x] TEE contract built (v0.2.0, WASM sha256 published in `docs/EVIDENCE.md`)
-- [ ] TEE contract registered live (`contract_id` — needs the human blocker)
-- [ ] `check` verified against the live testnet (`/api/check` 200)
+- [x] TEE contract built (v0.2.1, WASM sha256 `3221eeb7…` — see `docs/STORE-BLOCKER-DIAGNOSIS.md`)
+- [x] TEE contract registered live (contract id 1252, v0.2.1)
+- [x] `check` verified against the live testnet (`/api/check` 200, `checkMode: "live-tee"`)
 - [ ] Demo video (~2 min, script in `DEMO.md`)
-- [ ] Public deploy (Vercel) + dashboard live
+- [x] Public deploy (Netlify) + dashboard live: https://signalvault-t3n.netlify.app
 - [x] Repo public on GitHub (MIT)
 - [ ] DoraHacks BUIDL submitted (repo link + video)
 - [ ] Traction push: daily X posts with signal cards (tag @terminal3io) + Telegram @terminal3developer until 24 Dec
